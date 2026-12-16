@@ -1,39 +1,48 @@
 #!/usr/bin/env python3
-"""One-Liner Laughs: A Beginner's Joke Bounty entry.
+"""Write the one-liner joke entry to entry.txt.
 
-Writes a single funny one-liner (a cat excuse) to entry.txt in the
-output directory named by $MAKEFUN_OUTPUT_DIR, falling back to
-/output and then to the directory beside this script.
+The output directory is taken from the MAKEFUN_OUTPUT_DIR environment
+variable when set, falling back to /output and finally to the directory
+containing this script.
 """
 
 import os
-import stat
 import sys
 
-ENTRY = (
-    "Sorry I'm late \u2014 my cat Miso sat on my keys, then on my shoes, "
-    "then looked offended that I owned a door at all."
+JOKE = (
+    "My 4-year-old niece turned one cookie into three cookies, "
+    "a juice box, and my chair; I now take her along to buy cars."
 )
 
 
-def output_dir() -> str:
-    env = os.environ.get("MAKEFUN_OUTPUT_DIR")
-    if env:
-        return env
-    if os.path.isdir("/output") or os.access("/", os.W_OK):
-        return "/output"
-    return os.path.dirname(os.path.abspath(__file__))
+def candidate_dirs():
+    """Yield output directories in priority order."""
+    env_dir = os.environ.get("MAKEFUN_OUTPUT_DIR")
+    if env_dir:
+        yield env_dir
+    yield "/output"
+    yield os.path.dirname(os.path.abspath(__file__))
 
 
-def main() -> int:
-    directory = output_dir()
-    os.makedirs(directory, exist_ok=True)
-    path = os.path.join(directory, "entry.txt")
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(ENTRY + "\n")
-    os.chmod(path, stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH)
-    print(ENTRY)
-    return 0
+def main():
+    last_error = None
+    for directory in candidate_dirs():
+        path = os.path.join(directory, "entry.txt")
+        try:
+            # Create the output directory if the runner has not made it yet,
+            # so a nested MAKEFUN_OUTPUT_DIR still works instead of falling
+            # through to a lower-priority location.
+            os.makedirs(directory, exist_ok=True)
+            with open(path, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(JOKE + "\n")
+            os.chmod(path, 0o644)
+        except OSError as error:
+            last_error = error
+            continue
+        print(JOKE)
+        return 0
+    print(f"error: could not write entry.txt: {last_error}", file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":
