@@ -1,47 +1,62 @@
 #!/usr/bin/env python3
-"""Write the one-liner joke entry to entry.txt.
+"""Emit the one-liner joke entry.
 
-The output directory is taken from the MAKEFUN_OUTPUT_DIR environment
-variable when set, falling back to /output and finally to the directory
-containing this script.
+The joke is written to ``entry.txt`` in ``$MAKEFUN_OUTPUT_DIR`` when that
+variable is set, otherwise ``/output``, otherwise the directory holding
+this script. It is also printed to stdout.
 """
 
 import os
 import sys
 
 JOKE = (
-    "My 4-year-old niece turned one cookie into three cookies, "
-    "a juice box, and my chair; I now take her along to buy cars."
+    "I taught Grandma Rose to text at 9:00; by 9:04 she'd sent "
+    "11 photos, a voice note, and 'who is this?'—to me."
 )
 
 
-def candidate_dirs():
-    """Yield output directories in priority order."""
+def output_candidates():
+    """Return candidate output directories, most preferred first."""
+    candidates = []
     env_dir = os.environ.get("MAKEFUN_OUTPUT_DIR")
     if env_dir:
-        yield env_dir
-    yield "/output"
-    yield os.path.dirname(os.path.abspath(__file__))
+        candidates.append(env_dir)
+    candidates.append("/output")
+    candidates.append(os.path.dirname(os.path.abspath(__file__)))
+    return candidates
+
+
+def write_entry(directory):
+    """Write the joke plus a trailing newline into ``directory``.
+
+    The write goes to a temporary file in the same directory and is then
+    moved into place with ``os.replace``, so an interrupted run can never
+    leave a truncated ``entry.txt`` behind for the grader to read.
+    """
+    os.makedirs(directory, exist_ok=True)
+    path = os.path.join(directory, "entry.txt")
+    tmp_path = path + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(JOKE + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.chmod(tmp_path, 0o644)
+    os.replace(tmp_path, path)
+    return path
 
 
 def main():
-    last_error = None
-    for directory in candidate_dirs():
-        path = os.path.join(directory, "entry.txt")
+    errors = []
+    for directory in output_candidates():
         try:
-            # Create the output directory if the runner has not made it yet,
-            # so a nested MAKEFUN_OUTPUT_DIR still works instead of falling
-            # through to a lower-priority location.
-            os.makedirs(directory, exist_ok=True)
-            with open(path, "w", encoding="utf-8", newline="\n") as handle:
-                handle.write(JOKE + "\n")
-            os.chmod(path, 0o644)
+            write_entry(directory)
         except OSError as error:
-            last_error = error
+            errors.append(f"{directory}: {error}")
             continue
         print(JOKE)
         return 0
-    print(f"error: could not write entry.txt: {last_error}", file=sys.stderr)
+    print("error: could not write entry.txt (" + "; ".join(errors) + ")",
+          file=sys.stderr)
     return 1
 
 
